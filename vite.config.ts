@@ -1,0 +1,30 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import electron from 'vite-plugin-electron';
+import * as path from 'path';
+
+export default defineConfig({
+  plugins: [
+    react(),
+    electron({
+      entry: 'electron/main.ts',
+      vite: {
+        build: {
+          outDir: 'dist-electron',
+          rollupOptions: {
+            external: ['electron', 'better-sqlite3', 'fs', 'path'],
+          },
+        },
+      },
+    }),
+  ],
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
+  },
+  server: {
+    port: 5173,
+    strictPort: true,
+  },
+});
