@@ -1,14 +1,35 @@
+import { useEffect } from 'react';
 import { useGraphStore } from './stores/graphStore';
 import Sidebar from './components/Sidebar';
 import DbBrowser from './components/DbBrowser';
-import { Schema, Database, Network } from 'lucide-react';
-
-// Если у тебя используется кастомный холст на ReactFlow, импортируй его здесь.
-// Например, если он называется DatabaseCanvas:
-// import DatabaseCanvas from './components/DatabaseCanvas';
+import Canvas from './components/Canvas';
+import { Database, Network } from 'lucide-react';
+import { ReactFlowProvider } from '@reactflow/core';
+import Toolbar from './components/Toolbar';
 
 export default function App() {
-  const { activeTab, setActiveTab } = useGraphStore();
+  const { activeTab, setActiveTab, undo, redo } = useGraphStore();
+
+  // Глобальные горячие клавиши Undo/Redo
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey && !e.altKey && !e.metaKey) {
+        if (e.key === 'z' || e.key === 'я') {
+          e.preventDefault();
+          if (e.shiftKey) {
+            redo();
+          } else {
+            undo();
+          }
+        } else if (e.key === 'y' || e.key === 'н') {
+          e.preventDefault();
+          redo();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [undo, redo]);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-gray-950 text-gray-100 font-sans">
@@ -19,7 +40,6 @@ export default function App() {
 
       {/* Основная рабочая область */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        
         {/* Верхний хэдер переключения режимов */}
         <header className="h-14 bg-gray-900 border-b border-gray-800 flex items-center justify-between px-6 shrink-0 select-none">
           <div className="flex items-center gap-6">
@@ -54,23 +74,15 @@ export default function App() {
           </div>
         </header>
 
-        {/* Контент активной вкладки */}
-        <main className="flex-1 overflow-hidden relative bg-gray-950">
-          {activeTab === 'canvas' ? (
-            <div className="w-full h-full flex items-center justify-center text-gray-500 bg-gray-950">
-              {/* Вместо этого заглушечного блока вставь свой компонент холста: <DatabaseCanvas /> */}
-              <div className="text-center p-6 border-2 border-dashed border-gray-800 rounded-xl max-w-sm">
-                <Network size={40} className="mx-auto mb-3 text-gray-700" />
-                <p className="text-sm font-medium text-gray-400">Интерактивный холст ER-модели</p>
-                <p className="text-xs text-gray-600 mt-1">
-                  Импортируйте SQL-скрипт или откройте физический файл SQLite в сайдбаре, чтобы увидеть таблицы.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <DbBrowser />
-          )}
-        </main>
+        {/* Область с тулбаром и контентом (обёрнута в ReactFlowProvider) */}
+        <ReactFlowProvider>
+          <div className="flex-1 flex flex-col overflow-hidden">
+            <Toolbar />
+            <main className="flex-1 overflow-hidden relative bg-gray-950">
+              {activeTab === 'canvas' ? <Canvas /> : <DbBrowser />}
+            </main>
+          </div>
+        </ReactFlowProvider>
       </div>
     </div>
   );

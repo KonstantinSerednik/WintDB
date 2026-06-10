@@ -1,4 +1,4 @@
-import { DatabaseSchema, Table, Column } from '@/types/schema';
+import { DatabaseSchema } from '@/types/schema';
 
 export interface DiffResult {
   type: 'CREATE_TABLE' | 'DROP_TABLE' | 'ADD_COLUMN' | 'DROP_COLUMN' | 'MODIFY_COLUMN';
@@ -23,7 +23,7 @@ export function compareSchemas(currentSchema: DatabaseSchema, targetSchema: Data
       const columnDefs = currTable.columns.map((col) => {
         let def = `  ${col.name} ${col.type}`;
         if (col.isPrimaryKey) def += ' PRIMARY KEY';
-        if (col.isNotNull) def += ' NOT NULL';
+        if (!col.nullable) def += ' NOT NULL';
         if (col.isUnique) def += ' UNIQUE';
         return def;
       });
@@ -43,7 +43,7 @@ export function compareSchemas(currentSchema: DatabaseSchema, targetSchema: Data
       if (!targetCol) {
         // Колонки нет — генерируем ALTER TABLE ADD COLUMN
         let def = `${currCol.name} ${currCol.type}`;
-        if (currCol.isNotNull) def += ' NOT NULL DEFAULT ""'; // SQLite требует дефолтное значение при добавлении NOT NULL поля
+        if (!currCol.nullable) def += ' NOT NULL DEFAULT ""';
         if (currCol.isUnique) def += ' UNIQUE';
 
         diffs.push({
@@ -54,7 +54,7 @@ export function compareSchemas(currentSchema: DatabaseSchema, targetSchema: Data
         });
       } else {
         // Колонка есть, проверяем изменение типа данных или ограничений
-        if (currCol.type !== targetCol.type || currCol.isNotNull !== targetCol.isNotNull || currCol.isUnique !== targetCol.isUnique) {
+        if (currCol.type !== targetCol.type || currCol.nullable !== targetCol.nullable || currCol.isUnique !== targetCol.isUnique) {
           // В SQLite ALTER COLUMN не поддерживается напрямую, 
           // но мы подготавливаем SQL-комментарий или универсальный синтаксис
           diffs.push({

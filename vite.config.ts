@@ -1,26 +1,39 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import electron from 'vite-plugin-electron';
-import * as path from 'path';
+import path from 'path';
 
 export default defineConfig({
+  base: './',   // ← ЭТО КЛЮЧЕВОЕ ИЗМЕНЕНИЕ
   plugins: [
     react(),
     electron({
-      entry: 'electron/main.ts',
-      vite: {
-        build: {
-          outDir: 'dist-electron',
-          rollupOptions: {
-            external: ['electron', 'better-sqlite3', 'fs', 'path'],
+      main: {
+        entry: 'electron/main.ts',
+        vite: {
+          build: {
+            outDir: 'dist-electron',
+            rollupOptions: {
+              external: ['pg', 'mysql2'],
+            },
           },
         },
+      },
+      preload: {
+        entry: 'electron/preload.ts',
       },
     }),
   ],
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
+    },
+  },
+  build: {
+    outDir: 'dist',
+    emptyOutDir: true,
+    rollupOptions: {
+      external: ['pg', 'mysql2'],
     },
   },
   server: {

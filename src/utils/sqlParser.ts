@@ -3,6 +3,7 @@ import { DatabaseSchema, Table, Column, Relation } from '@/types/schema';
 export function parseSQL(sqlText: string): DatabaseSchema {
   const tables: Table[] = [];
   const relations: Relation[] = [];
+  const tempRelations: { sourceTable: string; sourceCol: string; targetTable: string; targetCol: string }[] = [];
 
   // Очищаем от комментариев и разбиваем на отдельные команды CREATE TABLE
   const cleanSql = sqlText.replace(/--.*$/gm, '');
@@ -10,7 +11,7 @@ export function parseSQL(sqlText: string): DatabaseSchema {
 
   createTableBlocks.forEach((block, index) => {
     // Извлекаем имя таблицы
-    const tableNameMatch = block.match(/CREATE\s+TABLE\s+(\w+)/i);
+    const tableNameMatch = block.match(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?(\w+)/i);
     if (!tableNameMatch) return;
     const tableName = tableNameMatch[1];
     const tableId = crypto.randomUUID();
@@ -41,79 +42,87 @@ export function parseSQL(sqlText: string): DatabaseSchema {
     const columns: Column[] = [];
 
     lines.forEach((line) => {
-      // Проверяем, является ли строка объявлением FOREIGN KEY на уровне таблицы
-      if (/^FOREIGN\s+KEY/i.test(line)) {
-        const fkMatch = line.match(/FOREIGN\s+KEY\s*\((\w+)\)\s*REFERENCES\s*(\w+)\s*\((\w+)\)/i);
-        if (fkMatch) {
-          const [_, localColName, refTableName, refColName] = fkMatch;
-          // Сохраняем информацию о связи для последующей сборки id
-          relations.push({
-            id: crypto.randomUUID(),
-            sourceTableId: refTableName, // Временно пишем имя, заменим на ID на втором проходе
-            sourceColumnId: refColName,  // Временно пишем имя
-            targetTableId: tableId,      // Здесь ID текущей таблицы уже известен
-            targetColumnId: localColName, // Временно пишем имя
-            type: '1:N'
-          });
-        }
+      // Проверяем FOREIGN KEY на уровне таблицы
+      const tableFkMatch = line.match(/FOREIGN\s+KEY\s*\((\w+)\)\s*REFERENCES\s+(\w+)\s*\((\w+)\)/i);
+      if (tableFkMatch) {
+        const [_, localColName, refTableName, refColName] = tableFkMatch;
+        tempRelations.push({
+          sourceTable: refTableName,
+          sourceCol: refColName,
+          targetTable: tableName,
+          targetCol: localColName,
+        });
+        return;
+      }
+
+      // CONSTRAINT FOREIGN KEY
+      const constraintFkMatch = line.match(/CONSTRAINT\s+\w+\s+FOREIGN\s+KEY\s*\((\w+)\)\s*REFERENCES\s+(\w+)\s*\((\w+)\)/i);
+      if (constraintFkMatch) {
+        const [_, localColName, refTableName, refColName] = constraintFkMatch;
+        tempRelations.push({
+          sourceTable: refTableName,
+          sourceCol: refColName,
+          targetTable: tableName,
+          targetCol: localColName,
+        });
         return;
       }
 
       // Парсинг обычной колонки
       const tokens = line.split(/\s+/);
       if (tokens.length < 2) return;
-
       const colName = tokens[0].replace(/[`"']/g, '');
-      const colType = tokens[1].toUpperCase();
+      const colTypeRaw = tokens.slice(1).find(t => /^[A-Za-z]/.test(t)) || tokens[1];
+      const colType = colTypeRaw.toUpperCase();
       const colId = crypto.randomUUID();
 
       const isPrimaryKey = /PRIMARY\s+KEY/i.test(line);
       const isNotNull = /NOT\s+NULL/i.test(line);
       const isUnique = /UNIQUE/i.test(line);
+      const defaultValueMatch = line.match(/DEFAULT\s+(['"]?)([^'",\s]+)\1/i);
 
       columns.push({
         id: colId,
         name: colName,
-        type: colType,
+        type: colType || 'TEXT',
         isPrimaryKey,
-        isForeignKey: false, // Выставим на втором проходе при связывании ребер
-        isNotNull,
-        isUnique
+        isForeignKey: false,
+        nullable: !isNotNull,
+        isUnique,
+        defaultValue: defaultValueMatch ? defaultValueMatch[2] : undefined,
       });
     });
 
-    // Стартовая позиция по умолчанию (выравнивание сработает позже)
     tables.push({
       id: tableId,
       name: tableName,
       columns,
-      position: { x: index * 40, y: index * 40 }
+      position: { x: 100 + index * 250, y: 150 + (index % 3) * 100 },
     });
   });
 
-  // Второй проход: связываем строковые имена таблиц/колонок в объектах реляций с реальными сгенерированными UUID
-  const validRelations: Relation[] = [];
+  // Второй проход: создаём связи, сопоставляя имена таблиц и колонок с реальными id
+  for (const rel of tempRelations) {
+    const sourceTable = tables.find(t => t.name === rel.sourceTable);
+    const targetTable = tables.find(t => t.name === rel.targetTable);
+    if (!sourceTable || !targetTable) continue;
 
-  relations.forEach((rel) => {
-    const sourceTable = tables.find(t => t.name === rel.sourceTableId);
-    const targetTable = tables.find(t => t.id === rel.targetTableId);
+    const sourceColumn = sourceTable.columns.find(c => c.name === rel.sourceCol);
+    const targetColumn = targetTable.columns.find(c => c.name === rel.targetCol);
+    if (!sourceColumn || !targetColumn) continue;
 
-    if (sourceTable && targetTable) {
-      const sourceCol = sourceTable.columns.find(c => c.name === rel.sourceColumnId);
-      const targetCol = targetTable.columns.find(c => c.name === rel.targetColumnId);
+    // Помечаем целевую колонку как внешний ключ
+    targetColumn.isForeignKey = true;
 
-      if (sourceCol && targetCol) {
-        targetCol.isForeignKey = true; // Маркируем колонку как FK
-        
-        validRelations.push({
-          ...rel,
-          sourceTableId: sourceTable.id,
-          sourceColumnId: sourceCol.id,
-          targetColumnId: targetCol.id
-        });
-      }
-    }
-  });
+    relations.push({
+      id: crypto.randomUUID(),
+      sourceTableId: sourceTable.id,
+      sourceColumnIds: [sourceColumn.id],
+      targetTableId: targetTable.id,
+      targetColumnIds: [targetColumn.id],
+      type: 'one-to-many', // по умолчанию, можно улучшить позже
+    });
+  }
 
-  return { tables, relations: validRelations };
+  return { tables, relations };
 }

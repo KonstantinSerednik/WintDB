@@ -1,17 +1,23 @@
-import { Plus, Trash2, LayoutGrid, ZoomIn, ZoomOut, Database, Layout } from 'lucide-react';
+import { Plus, Trash2, LayoutGrid, ZoomIn, ZoomOut, Database, Layout, Undo2, Redo2 } from 'lucide-react';
 import { useGraphStore } from '@/stores/graphStore';
 import { Table } from '@/types/schema';
 import { useReactFlow } from '@reactflow/core';
+import { applyDagreLayout } from '@/utils/dagreLayout';
 
 export default function Toolbar() {
   const { 
     tables, 
+    relations, 
     selectedTableId, 
     deleteTable, 
     addTable, 
     updateTablePosition,
     viewMode,
-    setViewMode 
+    setViewMode,
+    undoStack,
+    redoStack,
+    undo,
+    redo
   } = useGraphStore();
 
   // Хук управления зумом React Flow (работает, так как Canvas обернут в ReactFlowProvider)
@@ -21,7 +27,15 @@ export default function Toolbar() {
     const newTable: Omit<Table, 'id'> = {
       name: `table_${tables.length + 1}`,
       columns: [
-        { id: crypto.randomUUID(), name: 'id', type: 'INTEGER', isPrimaryKey: true, isForeignKey: false }
+        { 
+          id: crypto.randomUUID(), 
+          name: 'id', 
+          type: 'INTEGER', 
+          isPrimaryKey: true, 
+          isForeignKey: false,
+          nullable: false,
+          isUnique: true
+        }
       ],
       position: { x: 150 + tables.length * 40, y: 150 + tables.length * 40 },
     };
@@ -42,21 +56,20 @@ export default function Toolbar() {
   const handleGridAlign = () => {
     if (tables.length === 0) return;
 
-    const cols = Math.ceil(Math.sqrt(tables.length));
-    const gapX = 320; 
-    const gapY = 240; 
-
-    tables.forEach((table, index) => {
-      const col = index % cols;
-      const row = Math.floor(index / cols);
-      
-      updateTablePosition(table.id, {
-        x: 80 + col * gapX,
-        y: 80 + row * gapY
-      });
+    // Используем Dagre для умного выравнивания
+    const laidOutTables = applyDagreLayout(tables, relations, {
+      nodeWidth: 250,
+      nodeHeight: 100,
+      nodeGap: 80,
+      direction: 'LR',
     });
 
-    // Мгновенно центрируем камеру холста по обновленным координатам
+    // Применяем новые позиции ко всем таблицам
+    laidOutTables.forEach((table) => {
+      updateTablePosition(table.id, table.position);
+    });
+
+    // Центрируем камеру холста по обновленным координатам
     setTimeout(() => fitView({ duration: 400 }), 50);
   };
 
@@ -141,6 +154,27 @@ export default function Toolbar() {
 
       {/* Правая часть: Управление зумом холста (только для Diagram) */}
       <div className="flex items-center space-x-2">
+        {/* Undo / Redo */}
+        {viewMode === 'diagram' && (
+          <div className="flex items-center bg-gray-900 rounded-lg border border-gray-700 p-0.5 space-x-0.5 mr-2">
+            <button 
+              onClick={undo}
+              disabled={undoStack.length === 0}
+              className={`p-1 rounded transition-colors ${undoStack.length > 0 ? 'hover:bg-gray-700 text-gray-400 hover:text-gray-200' : 'text-gray-600 cursor-not-allowed'}`}
+              title="Отменить (Ctrl+Z)"
+            >
+              <Undo2 size={14} />
+            </button>
+            <button 
+              onClick={redo}
+              disabled={redoStack.length === 0}
+              className={`p-1 rounded transition-colors ${redoStack.length > 0 ? 'hover:bg-gray-700 text-gray-400 hover:text-gray-200' : 'text-gray-600 cursor-not-allowed'}`}
+              title="Вернуть (Ctrl+Y)"
+            >
+              <Redo2 size={14} />
+            </button>
+          </div>
+        )}
         {viewMode === 'diagram' && (
           <div className="flex items-center bg-gray-900 rounded-lg border border-gray-700 p-0.5 space-x-0.5">
             <button 

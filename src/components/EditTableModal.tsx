@@ -1,14 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useGraphStore } from '@/stores/graphStore';
 import { Column } from '@/types/schema';
-import { Plus, Trash2, Key, ShieldAlert, Fingerprint } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 
 interface EditTableModalProps {
   tableId: string | null;
   onClose: () => void;
+  focusColumns?: boolean;
 }
 
-export default function EditTableModal({ tableId, onClose }: EditTableModalProps) {
+export default function EditTableModal({ tableId, onClose, focusColumns }: EditTableModalProps) {
   const table = useGraphStore((state) => state.tables.find((t) => t.id === tableId));
   const updateTable = useGraphStore((state) => state.updateTable);
   const addColumn = useGraphStore((state) => state.addColumn);
@@ -22,6 +23,16 @@ export default function EditTableModal({ tableId, onClose }: EditTableModalProps
   useEffect(() => {
     if (table) setTableName(table.name);
   }, [table]);
+
+  // Скроллим к секции колонок если focusColumns = true
+  useEffect(() => {
+    if (focusColumns && table) {
+      setTimeout(() => {
+        const columnsSection = document.getElementById('columns-section');
+        columnsSection?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+    }
+  }, [focusColumns, table]);
 
   if (!table) return null;
 
@@ -40,9 +51,8 @@ export default function EditTableModal({ tableId, onClose }: EditTableModalProps
       type: newColumnType,
       isPrimaryKey: false,
       isForeignKey: false,
-      isNotNull: false,
+      nullable: true,
       isUnique: false,
-      defaultValue: '',
     };
 
     addColumn(table.id, newCol);
@@ -80,7 +90,7 @@ export default function EditTableModal({ tableId, onClose }: EditTableModalProps
           </div>
 
           {/* Блок: Список существующих колонок */}
-          <div className="space-y-3">
+          <div id="columns-section" className="space-y-3">
             <h4 className="text-xs font-semibold uppercase tracking-wider text-gray-400">Структура полей</h4>
             
             <div className="border border-gray-700 rounded-xl overflow-hidden bg-gray-900/20">
@@ -137,11 +147,11 @@ export default function EditTableModal({ tableId, onClose }: EditTableModalProps
 
                     {/* Чекбокс Not Null */}
                     <div className="col-span-1 flex justify-center">
-                      <label className="cursor-pointer">
+                      <label className="cursor-pointer" title="NOT NULL">
                         <input
                           type="checkbox"
-                          checked={col.isNotNull}
-                          onChange={(e) => updateColumn(table.id, col.id, { isNotNull: e.target.checked })}
+                          checked={!col.nullable}
+                          onChange={(e) => updateColumn(table.id, col.id, { nullable: !e.target.checked })}
                           className="w-3.5 h-3.5 accent-blue-500 rounded"
                         />
                       </label>
@@ -163,7 +173,7 @@ export default function EditTableModal({ tableId, onClose }: EditTableModalProps
                     <div className="col-span-1">
                       <input
                         type="text"
-                        value={col.defaultValue || ''}
+                        value={col.defaultValue ?? ''}
                         onChange={(e) => updateColumn(table.id, col.id, { defaultValue: e.target.value })}
                         placeholder="NULL"
                         className="w-full bg-gray-900/60 border border-gray-700 rounded px-1 py-0.5 text-xs text-center text-gray-300 focus:outline-none focus:border-blue-500"

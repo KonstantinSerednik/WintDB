@@ -5,6 +5,8 @@ export interface Column {
   nullable: boolean;
   isPrimaryKey: boolean;
   isUnique: boolean;
+  isForeignKey?: boolean;
+  defaultValue?: string;
 }
 
 export interface Table {

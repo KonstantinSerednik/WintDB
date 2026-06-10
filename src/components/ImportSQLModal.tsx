@@ -20,7 +20,7 @@ export default function ImportSQLModal({ onClose, onImportSuccess }: ImportSQLMo
     }
 
     try {
-      const result = await window.electronAPI.readSqlFile();
+      const result: any = await window.electronAPI.readSqlFile();
       if (!result) return; // Пользователь закрыл окно
 
       if (typeof result === 'object' && 'error' in result) {
