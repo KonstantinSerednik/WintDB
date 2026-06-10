@@ -485,6 +485,7 @@ export const useGraphStore = create<GraphStore>()(
     }
   )
 );
+
 if (typeof window !== 'undefined') {
   (window as any).__wintdbStore = useGraphStore;
 }
